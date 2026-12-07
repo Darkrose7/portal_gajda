@@ -1,6 +1,8 @@
 
 pipeline {
-    agent agent_gajda
+    agent { 
+      label 'agent_gajda' 
+    }
 
     parameters {
         choice(
