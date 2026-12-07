@@ -81,5 +81,25 @@ EOF
                 '''
             }
         }
+        stage('Wdrozenie na TEST') {
+            when {
+                expression { params.SRODOWISKO == 'TEST' }
+            }
+            steps {
+                sh '''
+                    mkdir -p paczka
+                    tar -xzf portal-${BUILD_NUMBER}.tar.gz -C paczka
+                '''
+
+                dir('paczka') {
+                    ansiblePlaybook(
+                        playbook: 'wdrozenie_portalu.yml',
+                        inventory: 'inventory.yml',
+                        credentialsId: 'deploy-ssh',
+                        limit: 'test'
+                    )
+                }
+            }
+        }
     }
 }
