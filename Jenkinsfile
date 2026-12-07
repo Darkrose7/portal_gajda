@@ -1,3 +1,50 @@
+def testPortalu(adres, wersja, srodowisko) {
+    withEnv([
+        "PORTAL_URL=${adres}",
+        "OCZEKIWANA_WERSJA=${wersja}",
+        "OCZEKIWANE_SRODOWISKO=${srodowisko}"
+    ]) {
+        retry(5) {
+            sleep time: 5, unit: 'SECONDS'
+
+            sh '''
+                python3 - <<'PY'
+import os
+import json
+import urllib.request
+
+url = os.environ["PORTAL_URL"]
+wersja = os.environ["OCZEKIWANA_WERSJA"]
+srodowisko = os.environ["OCZEKIWANE_SRODOWISKO"]
+
+def pobierz(sciezka):
+    with urllib.request.urlopen(url + sciezka, timeout=10) as r:
+        if r.status != 200:
+            raise RuntimeError(f"Niepoprawny HTTP: {r.status}")
+        return r.read().decode("utf-8")
+
+strona = pobierz("/")
+assert "Gajda" in strona, "Brak nazwiska na stronie"
+print("[OK] Strona glowna")
+
+health = pobierz("/health").strip()
+assert health == "OK", "Niepoprawny health"
+print("[OK] Health")
+
+version = json.loads(pobierz("/version.json"))
+assert version["build"] == wersja, "Niepoprawny numer budowania"
+print("[OK] Numer budowania:", version["build"])
+
+env = json.loads(pobierz("/srodowisko.json"))
+assert env["srodowisko"] == srodowisko, "Niepoprawne srodowisko"
+print("[OK] Srodowisko:", env["srodowisko"])
+
+print("Wszystkie testy zakonczone sukcesem")
+PY
+            '''
+        }
+    }
+}
 
 pipeline {
     agent { 
@@ -95,7 +142,7 @@ EOF
                     ansiblePlaybook(
                         playbook: 'wdrozenie_portalu.yml',
                         inventory: 'inventory.yml',
-                        credentialsId: 'deploy-ssh',
+                        credentialsId: 'jenkins',
                         limit: 'test'
                     )
                 }
