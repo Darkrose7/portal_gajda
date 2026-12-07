@@ -148,5 +148,31 @@ EOF
                 }
             }
         }
+        stage('Testy na TEST') {
+            when {
+                expression { params.SRODOWISKO == 'TEST' }
+            }
+            steps {
+                script {
+                    testPortalu(
+                        'http://10.0.60.102',
+                        env.BUILD_NUMBER,
+                        'TEST'
+                    )
+                }
+            }
+        }
+        stage('Archiwizacja paczki') {
+            when {
+                expression { params.SRODOWISKO == 'TEST' }
+            }
+            steps {
+                archiveArtifacts(
+                    artifacts: "portal-${env.BUILD_NUMBER}.tar.gz",
+                    fingerprint: true,
+                    onlyIfSuccessful: true
+                )
+            }
+        }
     }
 }
