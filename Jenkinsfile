@@ -258,7 +258,7 @@ EOF
                     ansiblePlaybook(
                         playbook: 'wdrozenie_portalu.yml',
                         inventory: 'inventory.yml',
-                        credentialsId: 'deploy-ssh',
+                        credentialsId: 'jenkins',
                         limit: 'prod'
                     )
                 }
