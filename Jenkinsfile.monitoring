@@ -1,0 +1,126 @@
+properties([
+    pipelineTriggers([
+        cron('H/15 * * * *')
+    ]),
+    disableConcurrentBuilds()
+])
+
+node('agent_gajda') {
+    // Konfiguracja środowiska produkcyjnego
+    def nazwisko = 'gajda'
+    def prodIp = '10.0.60.103'
+    def dnsIp = '10.0.60.103'
+    def adguardIp = '10.0.60.104'
+    def alertEmail = 'mateuszgajda77@wp.pl'
+    def portalHost = "www.${nazwisko}.lan"
+
+    def failures = []
+
+    // Funkcja wykonująca pojedyncze sprawdzenie
+    def check = { String name, String command ->
+        def status = sh(
+            script: command,
+            returnStatus: true
+        )
+
+        if (status == 0) {
+            echo "[OK] ${name}"
+        } else {
+            echo "[FAIL] ${name}"
+            failures.add(name)
+        }
+    }
+
+    stage('Sprawdzenie portalu PROD') {
+
+        check('Portal PROD - GET /', """
+            code=\$(curl --noproxy '*' -sS \
+                --max-time 10 \
+                -o /dev/null \
+                -w '%{http_code}' \
+                http://${portalHost}/) &&
+            [ "\$code" = "200" ]
+        """)
+
+        check('Portal PROD - GET /health', """
+            response=\$(curl --noproxy '*' -fsS \
+                --max-time 10 \
+                http://${portalHost}/health) &&
+            [ "\$response" = "OK" ]
+        """)
+    }
+
+    stage('Sprawdzenie DNS PROD') {
+
+        check('DNS PROD - rekord A', """
+            result=\$(dig @${dnsIp} ${portalHost} A \
+                +short +time=3 +tries=1) &&
+            [ "\$result" = "${prodIp}" ]
+        """)
+    }
+
+    stage('Sprawdzenie AdGuard Home') {
+
+        check('AdGuard Home - rekord A', """
+            result=\$(dig @${adguardIp} ${portalHost} A \
+                +short +time=3 +tries=1) &&
+            [ "\$result" = "${prodIp}" ]
+        """)
+    }
+
+    stage('Sprawdzenie portalu po IP') {
+
+        check('Portal PROD po IP - GET /', """
+            code=\$(curl --noproxy '*' -sS \
+                --max-time 10 \
+                --resolve ${portalHost}:80:${prodIp} \
+                -o /dev/null \
+                -w '%{http_code}' \
+                http://${portalHost}/) &&
+            [ "\$code" = "200" ]
+        """)
+
+        check('Portal PROD po IP - GET /health', """
+            response=\$(curl --noproxy '*' -fsS \
+                --max-time 10 \
+                --resolve ${portalHost}:80:${prodIp} \
+                http://${portalHost}/health) &&
+            [ "\$response" = "OK" ]
+        """)
+    }
+
+    stage('Raport i powiadomienie') {
+
+        if (!failures.isEmpty()) {
+
+            currentBuild.result = 'FAILURE'
+
+            def failureList = failures.collect {
+                "- ${it}"
+            }.join('\n')
+
+            mail(
+                to: alertEmail,
+                subject: "[ALARM] monitoring_${nazwisko} - PROD",
+                body: """Wykryto nieprawidlowosci na platformie PROD.
+
+Nieudane sprawdzenia:
+${failureList}
+
+Portal: ${portalHost}
+Adres PROD: ${prodIp}
+
+Szczegoly wykonania:
+${env.BUILD_URL}
+"""
+            )
+
+            echo "Nieudane sprawdzenia:\n${failureList}"
+
+        } else {
+
+            currentBuild.result = 'SUCCESS'
+            echo 'Wszystkie sprawdzenia zakonczone pomyslnie.'
+        }
+    }
+}
